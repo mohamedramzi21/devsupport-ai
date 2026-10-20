@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+data/raw/*
+data/processed/*
+data/qdrant/
+data/*.db
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/synthetic/
