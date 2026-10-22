@@ -35,8 +35,9 @@ class Settings(BaseSettings):
     reranker_enabled: bool = False
 
     llm_provider: str = "ollama"
-    ollama_base_url: str = "http://localhost:11434"
-    llm_model: str = "llama3.1:8b"
+    ollama_base_url: str = "https://ollama.com"
+    ollama_api_key: str = Field(default="", repr=False)
+    llm_model: str = "gpt-oss:20b"
     llm_timeout_seconds: int = Field(default=60, ge=1)
 
     otel_enabled: bool = False

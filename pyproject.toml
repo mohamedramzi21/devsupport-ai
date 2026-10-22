@@ -37,7 +37,9 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+# Les tests utilisent des fixtures statiques ou des objets en mémoire et ne requièrent
+# pas de dossier temporaire. Désactiver le cache évite aussi les erreurs de permission Windows.
+addopts = "-ra -p no:cacheprovider"
 markers = [
     "integration: nécessite des services externes (PostgreSQL, Qdrant serveur)",
     "e2e: scénario de bout en bout",

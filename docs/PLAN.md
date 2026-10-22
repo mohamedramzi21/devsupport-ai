@@ -133,10 +133,10 @@ Le MVP est atteint lorsque, **vérifié par des tests exécutés** :
 
 | Phase | Contenu | État |
 |---|---|---|
-| 0 | Audit, plan, squelette, config | en cours |
+| 0 | Audit, plan, squelette, config | terminé |
 | 1 | Schémas de données, flux, critères d'acceptation | à faire |
-| 2 | RAG minimal testé | à faire |
-| 3 | API, persistance, Streamlit, incidents | à faire |
+| 2 | RAG minimal testé | génération structurée Ollama ajoutée ; calibration du seuil encore requise |
+| 3 | API, persistance, Streamlit, incidents | API, SQLite incidents et interface Streamlit MVP implémentés et lancés localement |
 | 4 | Jeu de 50 incidents, métriques, comparaisons réelles | à faire |
 | 5 | LangGraph | à faire |
 | 6 | OpenTelemetry/Phoenix, sécurité | à faire |
@@ -151,3 +151,82 @@ Le MVP est atteint lorsque, **vérifié par des tests exécutés** :
   Pour retrouver les codes d'erreur de façon fiable, la Phase 2 utilisera `BM25Plus`
   ou une implémentation propre avec IDF borné, et un test de non-régression dédié.
 - Importer PyMuPDF avec `import pymupdf` (l'alias `fitz` est déprécié).
+
+## 9. Avancement Phase 2 (2026-10-20)
+
+### Réalisé dans ce dépôt
+
+- Extraction Markdown, TXT et logs avec encodage tolérant, PDF avec numéro de page ; formats inconnus rejetés.
+- Trois stratégies de chunking (`fixed`, `recursive`, `section`), taille/chevauchement configurables,
+  titres Markdown et pages conservés ; déduplication sur le hash SHA-256 du contenu.
+- Index vectoriel Qdrant local ou serveur, embedding lexical déterministe pour les tests hors ligne,
+  adaptateur Sentence Transformers optionnel.
+- Recherche BM25Plus (codes exacts) + recherche vectorielle et fusion RRF pondérée configurable.
+- Façade d'ingestion qui contrôle les extensions et la taille maximale ; réponse structurée avec
+  citations provenant uniquement des résultats récupérés et abstention si aucun résultat pertinent.
+- Client Ollama configurable (modèle, URL, délai) ; le prompt traite les passages comme des données
+  non fiables. Le schéma de sortie est validé, les identifiants de citation inconnus sont rejetés et
+  les sources/pages sont résolues depuis les passages retrouvés, jamais depuis le texte du modèle.
+- En cas d'erreur ou de délai dépassé, le pipeline conserve les éléments récupérés, omet les
+  hypothèses du modèle et signale une incertitude élevée.
+- Tests portant sur extraction PDF/texte, formats rejetés, chunking, pages/titres, déduplication,
+  recherche du code SQLSTATE exact, citations, abstention vide et limites d'upload.
+
+### Résultats effectivement vérifiés
+
+- `python -m pytest -q` : 24 tests passés, appels LLM simulés et routes API/incidents exercées hors réseau.
+- `python -m mypy app` : sans erreur.
+- `python -m ruff format --check app tests` : sans changement requis.
+- `python -m ruff check app tests` : sans erreur.
+
+### Limites restantes avant validation complète de la phase
+
+- `relevance_threshold` sert de seuil de similarité vectorielle ; il doit être calibré sur un corpus
+  et la politique d'abstention doit être évaluée avant une validation de production.
+- Ollama n'est pas installé dans l'environnement d'audit ; le client est couvert par des tests
+  simulés, mais son appel à un modèle réel et la qualité de génération restent à valider localement.
+- Le chunker fixe respecte le chevauchement de caractères ; le chunker récursif/section s'appuie sur
+  `RecursiveCharacterTextSplitter`.
+- La fusion RRF combine maintenant indépendamment les candidats lexicaux et vectoriels; un test de
+  non-régression couvre les classements qui ne retournent pas les mêmes chunks.
+- Les résultats de recherche éliminent les chunks de contenu identique avant de construire le contexte;
+  l'upload retourne le document existant lorsqu'un fichier de même contenu est envoyé à nouveau.
+- Sans génération LLM, la réponse indique explicitement que les extraits ne constituent pas une
+  synthèse et s'abstient au lieu de présenter des passages bruts comme réponse générée.
+- L'index BM25 et les métadonnées documentaires sont en mémoire dans cette phase ; persistance et API
+  relèvent de la phase 3.
+- Seul un fichier PDF synthétique d'une page a été testé ; les tableaux et mises en page complexes
+  peuvent être imparfaitement extraits par PyMuPDF.
+
+### Commandes de vérification
+
+```powershell
+python -m pytest -q
+python -m ruff check app tests
+python -m ruff format --check app tests
+python -m mypy app
+```
+
+## 10. Démarrage de la Phase 3 : API REST
+
+- Application FastAPI exposée sous `/api/v1`, documentation OpenAPI sous `/docs`.
+- `GET /health`, `GET/POST/DELETE /documents` et `POST /search`.
+- Import et suppression protégés par `X-Admin-API-Key`, extensions et taille contrôlées,
+  identifiants générés côté serveur, et suppression limitée au répertoire d'upload.
+- Les fichiers importés persistent sous `data/raw`; l'API les réindexe au démarrage. L'index Qdrant
+  reste en mémoire et est reconstruit depuis les fichiers; les incidents et métadonnées relationnelles
+  sont enregistrés dans SQLite (`DATABASE_URL`). Le schéma est créé au démarrage via SQLAlchemy;
+  les migrations Alembic et PostgreSQL restent à raccorder.
+- Routes incidents : création, historique, consultation, analyse RAG, statut confirmé/rejeté/non
+  résolu et retour de pertinence de 1 à 5.
+- Interface Streamlit en français : accueil, gestion documentaire, recherche, création d'incident et
+  historique avec citations et retour utilisateur. Streamlit 1.66.0 a été installé dans `.venv` et
+  son serveur a démarré sur le port 8501. `.streamlit/config.toml` limite l'écoute à `127.0.0.1`.
+- Installation UI : `python -m pip install -e ".[ui]"`; lancement :
+  `python -m streamlit run frontend/streamlit_app.py`.
+- Le serveur de développement doit rester lié à `127.0.0.1`. Lancer avec
+  `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`.
+- Routes API testées : état, réponse structurée avec source, refus sans jeton et cycle d'import,
+  liste et suppression avec jeton.
+- Pages d'évaluation et de monitoring, récupération d'incidents similaires, migrations Alembic et
+  vérification visuelle dans un navigateur restent à réaliser.

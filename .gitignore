@@ -15,3 +15,5 @@ data/*.db
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 !data/synthetic/
+.pytest-tmp/
+.env
